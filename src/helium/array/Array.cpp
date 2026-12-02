@@ -13,6 +13,11 @@ static void zeroOutStruct(T &v)
   std::memset(&v, 0, sizeof(T));
 }
 
+// Bytes allocated after the elements of the arrays the device owns. Embree
+// reads 16 bytes from the last element of a vertex buffer (4 bytes past the end
+// of a float3 array), which crashes where the allocation ends on a page.
+static constexpr size_t ARRAY_PADDING_BYTES = 16;
+
 // BaseArray //
 
 BaseArray::BaseArray(ANARIDataType type, BaseGlobalDeviceState *s)
@@ -171,8 +176,11 @@ void Array::makePrivatizedCopy(size_t numElements)
         this->useCount(helium::RefType::INTERNAL));
 
     size_t numBytes = numElements * anari::sizeOf(elementType());
-    m_hostData.privatized.mem = malloc(numBytes);
+    m_hostData.privatized.mem = malloc(numBytes + ARRAY_PADDING_BYTES);
     std::memcpy(m_hostData.privatized.mem, m_hostData.shared.mem, numBytes);
+    std::memset((uint8_t *)m_hostData.privatized.mem + numBytes,
+        0,
+        ARRAY_PADDING_BYTES);
   }
 
   m_privatized = true;
@@ -204,8 +212,8 @@ void Array::initManagedMemory()
 
   if (ownership() == ArrayDataOwnership::MANAGED) {
     auto totalBytes = totalSize() * anari::sizeOf(elementType());
-    m_hostData.managed.mem = malloc(totalBytes);
-    std::memset(m_hostData.managed.mem, 0, totalBytes);
+    m_hostData.managed.mem = malloc(totalBytes + ARRAY_PADDING_BYTES);
+    std::memset(m_hostData.managed.mem, 0, totalBytes + ARRAY_PADDING_BYTES);
   }
 }
 
