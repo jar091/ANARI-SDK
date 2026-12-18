@@ -213,7 +213,15 @@ void Array::initManagedMemory()
   if (ownership() == ArrayDataOwnership::MANAGED) {
     auto totalBytes = totalSize() * anari::sizeOf(elementType());
     m_hostData.managed.mem = malloc(totalBytes + ARRAY_PADDING_BYTES);
-    std::memset(m_hostData.managed.mem, 0, totalBytes + ARRAY_PADDING_BYTES);
+    // The elements are written by the application (the contents of a new
+    // managed array are undefined): zeroing them first costs a pass over
+    // the memory, which for large arrays is most of the time to create them.
+    // Handles of object arrays are read when the array is unmapped, they
+    // start out null.
+    const size_t zeroFrom = anari::isObject(elementType()) ? 0 : totalBytes;
+    std::memset((uint8_t *)m_hostData.managed.mem + zeroFrom,
+        0,
+        totalBytes - zeroFrom + ARRAY_PADDING_BYTES);
   }
 }
 
